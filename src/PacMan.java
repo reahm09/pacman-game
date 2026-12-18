@@ -11,6 +11,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         int width;
         int height;
         Image image;
+        Image normalImage;
 
         int startX;
         int startY;
@@ -20,6 +21,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
 
         Block(Image image, int x, int y, int width, int height) {
             this.image = image;
+            this.normalImage = image;
             this.x = x;
             this.y = y;
             this.width = width;
@@ -79,19 +81,21 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
     private Image redGhostImage;
     private Image orangeGhostImage;
     private Image pinkGhostImage;
+    private Image powerFoodImage;
+    private Image scaredGhostImage;
 
     private Image pacmanUpImage;
     private Image pacmanDownImage;
     private Image pacmanLeftImage;
     private Image pacmanRightImage;
 
-    //X = wall, O = skip, P = pac man, ' ' = food
+    //X = wall, O = skip, P = pac man, ' ' = food S = super food
     //Ghosts: b = blue, o = orange, p = pink, r = red
     private String[] tileMap = {
         "XXXXXXXXXXXXXXXXXXX",
-        "X        X        X",
+        "X   S    X    S   X",
         "X XX XXX X XXX XX X",
-        "X                 X",
+        "XS               SX",
         "X XX X XXXXX X XX X",
         "X    X       X    X",
         "XXXX XXXX XXXX XXXX",
@@ -106,7 +110,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         "X  X     P     X  X",
         "XX X X XXXXX X X XX",
         "X    X   X   X    X",
-        "X XXXXXX X XXXXXX X",
+        "XSXXXXXX X XXXXXXSX",
         "X                 X",
         "XXXXXXXXXXXXXXXXXXX" 
     };
@@ -115,7 +119,9 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
 
     HashSet<Block> walls;
     HashSet<Block> foods;
+    HashSet<Block> powerFoods;
     HashSet<Block> ghosts;
+    Block scaredGhost;
     Block pacman;
 
     Timer gameLoop;
@@ -124,6 +130,9 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
     int score = 0;
     int lives = 3;
     boolean gameOver = false;
+    boolean ghostsScared = false;
+    long scaredModeStartTime = 0;
+    final long SCARED_DURATION = 10_000; //10 seconds
 
 
     PacMan() {
@@ -142,7 +151,8 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         pacmanDownImage = new ImageIcon(getClass().getResource("./pacmanDown.png")).getImage();
         pacmanLeftImage = new ImageIcon(getClass().getResource("./pacmanLeft.png")).getImage();
         pacmanRightImage = new ImageIcon(getClass().getResource("./pacmanRight.png")).getImage();
-        
+        powerFoodImage = new ImageIcon(getClass().getResource("./powerFood.png")).getImage();
+        scaredGhostImage = new ImageIcon(getClass().getResource("./scared.png")).getImage();
         loadMap();
         for (Block ghost : ghosts) {
             char newdirection = directions[random.nextInt(4)];
@@ -158,6 +168,8 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         walls = new HashSet<Block>();
         foods = new HashSet<Block>();
         ghosts = new HashSet<Block>();
+        powerFoods = new HashSet<Block>();
+        scaredGhost = new Block(scaredGhostImage, 0, 0, tileSize, tileSize);
 
         for (int r = 0; r < rowCount; r++) {
             for (int c = 0; c < colCount; c++) {
@@ -193,7 +205,27 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
                 else if (tileMapChar == ' ') { // food
                     Block food = new Block(null, x + 14, y + 14, 4, 4);
                     foods.add(food);
-                }    
+                }  
+                else if (tileMapChar == 'S') { // power food
+                    Block powerFood = new Block(powerFoodImage, x, y, tileSize, tileSize);
+                    powerFoods.add(powerFood);
+                }
+            }
+        }
+    }
+    public void activatePowerMode() {
+        ghostsScared = true;
+        scaredModeStartTime = System.currentTimeMillis() + SCARED_DURATION;
+
+        for(Block ghost : ghosts) {
+            ghost.image = scaredGhostImage;
+        }
+    }
+    public void updatePowerMode() {
+        if (ghostsScared && System.currentTimeMillis() > scaredModeStartTime) {
+            ghostsScared = false;
+            for(Block ghost : ghosts) {
+                ghost.image = ghost.normalImage;
             }
         }
     }
@@ -208,6 +240,9 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
 
         for (Block ghost : ghosts) {
             g.drawImage(ghost.image, ghost.x, ghost.y, ghost.width, ghost.height, null);
+        }
+        for (Block powerFood : powerFoods) {
+            g.drawImage(powerFood.image, powerFood.x, powerFood.y, powerFood.width, powerFood.height, null);
         }
         for (Block wall : walls) {
             g.drawImage(wall.image, wall.x, wall.y, wall.width, wall.height, null);
@@ -242,12 +277,23 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         //check ghost collision
         for (Block ghost : ghosts) {
             if (collision(ghost, pacman)) {
-                lives -= 1;
-                if (lives == 0) {
-                    gameOver = true;
-                    return;
+
+                if (ghostsScared) {
+                    //Pacman can eat ghosts
+                    ghost.reset();
+
+                    char newdirection = directions[random.nextInt(4)];
+                    ghost.updateDirection(newdirection);
+                }
+                else {
+                    lives -= 1;
+                    if (lives == 0) {
+                        gameOver = true;
+                        return;
+                    }
                 }
                 resetPositions();
+                break;
             }
             if (ghost.y == tileSize*9 && ghost.direction != 'U' && ghost.direction != 'D') {
                 ghost.updateDirection('U');
@@ -285,6 +331,17 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         }
         foods.remove(foodEaten);
 
+        //check power food collision
+        Block powerFoodEaten = null;
+        for (Block powerFood : powerFoods) {
+            if (collision(pacman, powerFood)) {
+                powerFoodEaten = powerFood;
+                score += 10;
+                activatePowerMode();
+            }
+        }
+        powerFoods.remove(powerFoodEaten);
+
         if (foods.isEmpty()) {
             loadMap();
             resetPositions();
@@ -311,6 +368,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
 
     @Override
     public void actionPerformed(ActionEvent e) {
+        updatePowerMode();
         move();
         repaint();
         if (gameOver) {
