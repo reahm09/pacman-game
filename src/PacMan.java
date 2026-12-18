@@ -83,6 +83,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
     private Image pinkGhostImage;
     private Image powerFoodImage;
     private Image scaredGhostImage;
+    private Image cherryImage;
 
     private Image pacmanUpImage;
     private Image pacmanDownImage;
@@ -95,15 +96,15 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         "XXXXXXXXXXXXXXXXXXX",
         "X   S    X    S   X",
         "X XX XXX X XXX XX X",
-        "XS               SX",
+        "XS       C       SX",
         "X XX X XXXXX X XX X",
         "X    X       X    X",
         "XXXX XXXX XXXX XXXX",
         "OOOX X       X XOOO",
         "XXXX X XXrXX X XXXX",
-        "O       bpo       O",
+        "X       bpo       X",
         "XXXX X XXXXX X XXXX",
-        "OOOX X       X XOOO",
+        "OOOX X   C   X XOOO",
         "XXXX X XXXXX X XXXX",
         "X        X        X",
         "X XX XXX X XXX XX X",
@@ -121,6 +122,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
     HashSet<Block> foods;
     HashSet<Block> powerFoods;
     HashSet<Block> ghosts;
+    HashSet<Block> cherrys;
     Block scaredGhost;
     Block pacman;
 
@@ -153,7 +155,9 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         pacmanRightImage = new ImageIcon(getClass().getResource("./pacmanRight.png")).getImage();
         powerFoodImage = new ImageIcon(getClass().getResource("./powerFood.png")).getImage();
         scaredGhostImage = new ImageIcon(getClass().getResource("./scared.png")).getImage();
+        cherryImage = new ImageIcon(getClass().getResource("./cherry.png")).getImage();
         loadMap();
+
         for (Block ghost : ghosts) {
             char newdirection = directions[random.nextInt(4)];
             ghost.updateDirection(newdirection);
@@ -170,6 +174,7 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         ghosts = new HashSet<Block>();
         powerFoods = new HashSet<Block>();
         scaredGhost = new Block(scaredGhostImage, 0, 0, tileSize, tileSize);
+        cherrys = new HashSet<Block>();
 
         for (int r = 0; r < rowCount; r++) {
             for (int c = 0; c < colCount; c++) {
@@ -210,6 +215,11 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
                     Block powerFood = new Block(powerFoodImage, x, y, tileSize, tileSize);
                     powerFoods.add(powerFood);
                 }
+                else if (tileMapChar == 'C') { // cherry
+                    Block cherry = new Block(cherryImage, x, y, tileSize, tileSize);
+                    cherrys.add(cherry);
+                }
+
             }
         }
     }
@@ -251,6 +261,9 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
         for (Block food : foods) {
             g.fillRect(food.x, food.y, food.width, food.height);
         }
+        for (Block cherry : cherrys) {
+            g.drawImage(cherry.image, cherry.x, cherry.y, cherry.width, cherry.height, null);
+        }
         //score
         g.setFont(new Font("Arial", Font.PLAIN, 18));
         if (gameOver) {
@@ -291,9 +304,9 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
                         gameOver = true;
                         return;
                     }
+                    resetPositions();
+                    break;
                 }
-                resetPositions();
-                break;
             }
             if (ghost.y == tileSize*9 && ghost.direction != 'U' && ghost.direction != 'D') {
                 ghost.updateDirection('U');
@@ -330,6 +343,16 @@ public class PacMan extends JPanel implements ActionListener, KeyListener{
             }
         }
         foods.remove(foodEaten);
+        
+        //check for cherry collisions
+        Block cherryEaten = null;
+        for (Block cherry : cherrys) {
+            if (collision(pacman, cherry)) {
+                cherryEaten = cherry;
+                score += 50; // Increase score by 50 for eating a cherry
+            }
+        }
+        cherrys.remove(cherryEaten);
 
         //check power food collision
         Block powerFoodEaten = null;
